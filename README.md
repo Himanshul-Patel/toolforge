@@ -33,6 +33,12 @@ toolforge/
 
 ---
 
+## Documentation
+
+- [API Conventions & Design Specification](docs/api-conventions.md): Unified REST endpoints, HTTP status codes, standard error JSON schema, and sample responses.
+
+---
+
 ## Getting Started
 
 ### Prerequisites
