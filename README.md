@@ -78,6 +78,38 @@ toolforge/
 
 ---
 
+## Code Quality & Tooling
+
+### Backend (Java / Spotless)
+- Check formatting:
+  ```bash
+  cd backend && ./mvnw spotless:check
+  ```
+- Auto-format all Java files:
+  ```bash
+  cd backend && ./mvnw spotless:apply
+  ```
+
+### Frontend (TypeScript / ESLint & Prettier)
+- Check linting:
+  ```bash
+  cd frontend && npm run lint
+  ```
+- Auto-fix lint issues:
+  ```bash
+  cd frontend && npm run lint:fix
+  ```
+- Auto-format with Prettier:
+  ```bash
+  cd frontend && npm run format
+  ```
+- Check formatting without modifying files:
+  ```bash
+  cd frontend && npm run format:check
+  ```
+
+---
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
