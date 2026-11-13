@@ -1,4 +1,3 @@
 package dev.himanshul.toolforge.dto;
 
-public record HealthResponse(String status) {
-}
+public record HealthResponse(String status) {}
