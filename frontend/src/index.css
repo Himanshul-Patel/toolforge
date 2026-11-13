@@ -110,7 +110,7 @@ code {
   background: var(--code-bg);
 }*/
 
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /* Allows class-based dark mode via .dark on <html> */
 @custom-variant dark (&:where(.dark, .dark *));
