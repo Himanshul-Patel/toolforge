@@ -43,6 +43,23 @@ toolforge/
 
 ---
 
+### Starting the Database (PostgreSQL)
+
+1. Start the PostgreSQL container in the background:
+   ```bash
+   docker compose up -d db
+   ```
+2. Verify container status and health:
+   ```bash
+   docker compose ps
+   ```
+3. Stop the database:
+   ```bash
+   docker compose down
+   ```
+
+---
+
 ### Running the Backend
 
 1. Navigate to the backend directory:
