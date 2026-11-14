@@ -1,0 +1,92 @@
+package dev.himanshul.toolforge.service;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+class JsonServiceTest {
+
+  private JsonService jsonService;
+
+  @BeforeEach
+  void setUp() {
+    jsonService = new JsonService(new ObjectMapper());
+  }
+
+  @Test
+  void shouldFormatWithTwoSpacesByDefault() {
+    String input = "{\"name\":\"ToolForge\",\"type\":\"utility\"}";
+    String formatted = jsonService.format(input, "2", false);
+
+    assertTrue(formatted.contains("{\n  \"name\" : \"ToolForge\",\n  \"type\" : \"utility\"\n}"));
+  }
+
+  @Test
+  void shouldFormatWithFourSpaces() {
+    String input = "{\"name\":\"ToolForge\"}";
+    String formatted = jsonService.format(input, "4", false);
+
+    assertTrue(formatted.contains("{\n    \"name\" : \"ToolForge\"\n}"));
+  }
+
+  @Test
+  void shouldFormatWithTabs() {
+    String input = "{\"name\":\"ToolForge\"}";
+    String formatted = jsonService.format(input, "tab", false);
+
+    assertTrue(formatted.contains("{\n\t\"name\" : \"ToolForge\"\n}"));
+  }
+
+  @Test
+  void shouldFallbackToTwoSpacesForUnknownIndent() {
+    String input = "{\"name\":\"ToolForge\"}";
+    String formatted = jsonService.format(input, "invalid-indent", false);
+
+    assertTrue(formatted.contains("{\n  \"name\" : \"ToolForge\"\n}"));
+  }
+
+  @Test
+  void shouldSortKeysAlphabetically() {
+    String input = "{\"z\":1,\"a\":2,\"m\":3}";
+    String formatted = jsonService.format(input, "2", true);
+
+    int aIndex = formatted.indexOf("\"a\"");
+    int mIndex = formatted.indexOf("\"m\"");
+    int zIndex = formatted.indexOf("\"z\"");
+
+    assertTrue(aIndex < mIndex && mIndex < zIndex);
+  }
+
+  @Test
+  void shouldPreserveOriginalOrderWhenSortKeysIsFalse() {
+    String input = "{\"z\":1,\"a\":2,\"m\":3}";
+    String formatted = jsonService.format(input, "2", false);
+
+    int zIndex = formatted.indexOf("\"z\"");
+    int aIndex = formatted.indexOf("\"a\"");
+    int mIndex = formatted.indexOf("\"m\"");
+
+    assertTrue(zIndex < aIndex && aIndex < mIndex);
+  }
+
+  @Test
+  void shouldFormatJsonArray() {
+    String input = "[{\"b\":2,\"a\":1},3]";
+    String formatted = jsonService.format(input, "2", true);
+
+    assertTrue(formatted.startsWith("[\n  {\n"));
+    int aIndex = formatted.indexOf("\"a\"");
+    int bIndex = formatted.indexOf("\"b\"");
+    assertTrue(aIndex < bIndex);
+  }
+
+  @Test
+  void shouldThrowJacksonExceptionOnInvalidJson() {
+    String invalidJson = "{\"name\": \"ToolForge\"";
+    assertThrows(JacksonException.class, () -> jsonService.format(invalidJson, "2", false));
+  }
+}
