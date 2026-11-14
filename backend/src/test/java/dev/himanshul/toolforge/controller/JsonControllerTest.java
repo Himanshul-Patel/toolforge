@@ -13,9 +13,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(JsonFormatController.class)
+@WebMvcTest(JsonController.class)
 @Import(JsonService.class)
-class JsonFormatControllerTest {
+class JsonControllerTest {
 
   @Autowired private MockMvc mockMvc;
 
@@ -95,7 +95,7 @@ class JsonFormatControllerTest {
   }
 
   @Test
-  void shouldReturnBadRequestWhenInputIsBlank() throws Exception {
+  void shouldReturnBadRequestWhenFormatInputIsBlank() throws Exception {
     String requestBody =
         """
         {
@@ -113,7 +113,7 @@ class JsonFormatControllerTest {
   }
 
   @Test
-  void shouldReturnBadRequestWhenInputIsNull() throws Exception {
+  void shouldReturnBadRequestWhenFormatInputIsNull() throws Exception {
     String requestBody =
         """
         {
@@ -124,6 +124,53 @@ class JsonFormatControllerTest {
     mockMvc
         .perform(
             post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void shouldReturnMinifiedJson() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\n  \\"name\\" : \\"ToolForge\\",\\n  \\"version\\" : 1\\n}"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/minify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result").value("{\"name\":\"ToolForge\",\"version\":1}"));
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenMinifyInputIsBlank() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "   "
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/minify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenMinifyInputIsNull() throws Exception {
+    String requestBody = "{}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/minify")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
         .andExpect(status().isBadRequest());
