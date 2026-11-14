@@ -2,6 +2,8 @@ package dev.himanshul.toolforge.controller;
 
 import dev.himanshul.toolforge.dto.JsonFormatRequest;
 import dev.himanshul.toolforge.dto.JsonFormatResponse;
+import dev.himanshul.toolforge.dto.JsonMinifyRequest;
+import dev.himanshul.toolforge.dto.JsonMinifyResponse;
 import dev.himanshul.toolforge.service.JsonService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -13,11 +15,11 @@ import tools.jackson.core.JacksonException;
 
 @RestController
 @RequestMapping("/api/v1/json")
-public class JsonFormatController {
+public class JsonController {
 
   private final JsonService jsonService;
 
-  public JsonFormatController(JsonService jsonService) {
+  public JsonController(JsonService jsonService) {
     this.jsonService = jsonService;
   }
 
@@ -28,5 +30,12 @@ public class JsonFormatController {
         jsonService.format(
             request.input(), request.indent(), Boolean.TRUE.equals(request.sortKeys()));
     return ResponseEntity.ok(new JsonFormatResponse(formatted));
+  }
+
+  @PostMapping("/minify")
+  public ResponseEntity<JsonMinifyResponse> minifyJson(
+      @Valid @RequestBody JsonMinifyRequest request) throws JacksonException {
+    String minified = jsonService.minify(request.input());
+    return ResponseEntity.ok(new JsonMinifyResponse(minified));
   }
 }

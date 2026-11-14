@@ -1,5 +1,6 @@
 package dev.himanshul.toolforge.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -88,5 +89,35 @@ class JsonServiceTest {
   void shouldThrowJacksonExceptionOnInvalidJson() {
     String invalidJson = "{\"name\": \"ToolForge\"";
     assertThrows(JacksonException.class, () -> jsonService.format(invalidJson, "2", false));
+  }
+
+  @Test
+  void shouldMinifyFormattedJson() {
+    String input = "{\n  \"name\" : \"ToolForge\",\n  \"type\" : \"utility\"\n}";
+    String minified = jsonService.minify(input);
+
+    assertEquals("{\"name\":\"ToolForge\",\"type\":\"utility\"}", minified);
+  }
+
+  @Test
+  void shouldPreserveSpacesInsideStringValuesWhenMinifying() {
+    String input = "{\n  \"message\" : \"Hello World with spaces\"\n}";
+    String minified = jsonService.minify(input);
+
+    assertEquals("{\"message\":\"Hello World with spaces\"}", minified);
+  }
+
+  @Test
+  void shouldMinifyJsonArray() {
+    String input = "[\n  1,\n  2,\n  {\n    \"a\" : 1\n  }\n]";
+    String minified = jsonService.minify(input);
+
+    assertEquals("[1,2,{\"a\":1}]", minified);
+  }
+
+  @Test
+  void shouldThrowJacksonExceptionOnInvalidJsonWhenMinifying() {
+    String invalidJson = "{\"name\": \"ToolForge\"";
+    assertThrows(JacksonException.class, () -> jsonService.minify(invalidJson));
   }
 }
