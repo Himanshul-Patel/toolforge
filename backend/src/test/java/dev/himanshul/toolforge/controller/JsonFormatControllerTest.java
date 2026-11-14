@@ -1,0 +1,131 @@
+package dev.himanshul.toolforge.controller;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import dev.himanshul.toolforge.service.JsonService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(JsonFormatController.class)
+@Import(JsonService.class)
+class JsonFormatControllerTest {
+
+  @Autowired private MockMvc mockMvc;
+
+  @Test
+  void shouldReturnFormattedJsonWithDefaultsWhenOptionalFieldsOmitted() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\"hello\\":\\"world\\"}"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result").value("{\n  \"hello\" : \"world\"\n}"));
+  }
+
+  @Test
+  void shouldReturnFormattedJsonWithFourSpaces() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\"hello\\":\\"world\\"}",
+          "indent": "4"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result").value("{\n    \"hello\" : \"world\"\n}"));
+  }
+
+  @Test
+  void shouldReturnFormattedJsonWithTabs() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\"hello\\":\\"world\\"}",
+          "indent": "tab"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result").value("{\n\t\"hello\" : \"world\"\n}"));
+  }
+
+  @Test
+  void shouldSortKeysWhenRequested() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\"z\\":1,\\"a\\":2}",
+          "sortKeys": true
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result").value(containsString("\"a\" : 2,\n  \"z\" : 1")));
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenInputIsBlank() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "   ",
+          "indent": "2"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenInputIsNull() throws Exception {
+    String requestBody =
+        """
+        {
+          "indent": "2"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest());
+  }
+}
