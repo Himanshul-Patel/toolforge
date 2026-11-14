@@ -38,6 +38,14 @@ public class JsonService {
     return writer.writeValueAsString(jsonObject);
   }
 
+  public String minify(String rawJson) throws JacksonException {
+    // 1. Parse and validate syntax
+    Object jsonObject = objectMapper.readValue(rawJson, Object.class);
+
+    // 2. Default serializer writes compact JSON without pretty printer
+    return objectMapper.writeValueAsString(jsonObject);
+  }
+
   private String resolveIndent(String indent) {
     if ("4".equals(indent)) {
       return "    ";
