@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.util.DefaultIndenter;
 import tools.jackson.core.util.DefaultPrettyPrinter;
+import tools.jackson.core.util.Separators;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
@@ -23,9 +24,11 @@ public class JsonService {
     // 1. Parse raw input into Map/List structure
     Object jsonObject = objectMapper.readValue(rawJson, Object.class);
 
-    // 2. Configure indenter (2 spaces, 4 spaces, or tab)
+    // 2. Configure indenter (2 spaces, 4 spaces, or tab) and compact empty containers
     String indentString = resolveIndent(indent);
-    DefaultPrettyPrinter printer = new DefaultPrettyPrinter();
+    Separators separators =
+        Separators.createDefaultInstance().withObjectEmptySeparator("").withArrayEmptySeparator("");
+    DefaultPrettyPrinter printer = new DefaultPrettyPrinter(separators);
     DefaultIndenter indenter = new DefaultIndenter(indentString, "\n");
     printer.indentObjectsWith(indenter);
     printer.indentArraysWith(indenter);

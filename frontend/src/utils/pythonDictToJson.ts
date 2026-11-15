@@ -67,6 +67,32 @@ export function pythonDictToJson(pythonStr: string): string {
         quoteChar = char;
         result += '"'; // normalize to standard double quote
       } else if (char === quoteChar) {
+        // If single quote, verify whether it's an internal apostrophe (e.g. don't, it's, Doctor's)
+        if (quoteChar === "'") {
+          const prevChar = i > 0 ? pythonStr[i - 1] : '';
+          const nextChar = i + 1 < pythonStr.length ? pythonStr[i + 1] : '';
+
+          // 1. Contraction or mid-word apostrophe: e.g. don't, it's, Doctor's
+          const isMidWord = /[a-zA-Z0-9]/.test(prevChar) && /[a-zA-Z0-9]/.test(nextChar);
+
+          // 2. Lookahead for structural separator after closing quote (: , } ] ) or EOF)
+          const rest = pythonStr.slice(i + 1).trimStart();
+          const nextNonWs = rest.length > 0 ? rest[0] : '';
+          const isFollowedByStructuralToken =
+            nextNonWs === ':' ||
+            nextNonWs === ',' ||
+            nextNonWs === '}' ||
+            nextNonWs === ']' ||
+            nextNonWs === ')' ||
+            nextNonWs === '';
+
+          if (isMidWord || !isFollowedByStructuralToken) {
+            // Internal apostrophe: keep as single quote inside the JSON string
+            result += "'";
+            continue;
+          }
+        }
+
         // Exiting string literal
         inString = false;
         result += '"';
