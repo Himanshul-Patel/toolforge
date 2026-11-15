@@ -1,9 +1,13 @@
 package dev.himanshul.toolforge.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.himanshul.toolforge.dto.JsonValidateResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
@@ -119,5 +123,50 @@ class JsonServiceTest {
   void shouldThrowJacksonExceptionOnInvalidJsonWhenMinifying() {
     String invalidJson = "{\"name\": \"ToolForge\"";
     assertThrows(JacksonException.class, () -> jsonService.minify(invalidJson));
+  }
+
+  @Test
+  void shouldReturnValidForValidJsonObject() {
+    String input = "{\"name\":\"ToolForge\",\"active\":true}";
+    JsonValidateResponse result = jsonService.validate(input);
+
+    assertTrue(result.valid());
+    assertNull(result.line());
+    assertNull(result.column());
+    assertEquals("Valid JSON", result.message());
+  }
+
+  @Test
+  void shouldReturnValidForValidJsonArray() {
+    String input = "[1, 2, 3, \"four\"]";
+    JsonValidateResponse result = jsonService.validate(input);
+
+    assertTrue(result.valid());
+    assertNull(result.line());
+    assertNull(result.column());
+    assertEquals("Valid JSON", result.message());
+  }
+
+  @Test
+  void shouldReturnInvalidWithLineAndColumnForMalformedSyntax() {
+    String invalidJson = "{\n  \"name\": \"ToolForge\",\n  \"value\": \n}";
+    JsonValidateResponse result = jsonService.validate(invalidJson);
+
+    assertFalse(result.valid());
+    assertNotNull(result.line());
+    assertNotNull(result.column());
+    assertNotNull(result.message());
+    assertFalse(result.message().isBlank());
+  }
+
+  @Test
+  void shouldReturnInvalidForUnclosedBrace() {
+    String invalidJson = "{\"name\": \"ToolForge\"";
+    JsonValidateResponse result = jsonService.validate(invalidJson);
+
+    assertFalse(result.valid());
+    assertNotNull(result.line());
+    assertNotNull(result.column());
+    assertNotNull(result.message());
   }
 }
