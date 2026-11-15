@@ -90,6 +90,17 @@ class JsonServiceTest {
   }
 
   @Test
+  void shouldFormatEmptyContainersCompactlyWithoutSpace() {
+    String input = "{\"emptyObj\":{},\"emptyArr\":[],\"nested\":[{},[]]}";
+    String formatted = jsonService.format(input, "2", false);
+
+    assertTrue(formatted.contains("\"emptyObj\" : {}"));
+    assertTrue(formatted.contains("\"emptyArr\" : []"));
+    assertFalse(formatted.contains("{ }"));
+    assertFalse(formatted.contains("[ ]"));
+  }
+
+  @Test
   void shouldThrowJacksonExceptionOnInvalidJson() {
     String invalidJson = "{\"name\": \"ToolForge\"";
     assertThrows(JacksonException.class, () -> jsonService.format(invalidJson, "2", false));
