@@ -8,7 +8,9 @@ export default function JsonPage() {
   const [output, setOutput] = useState('');
   const [indent, setIndent] = useState('2');
   const [sortKeys, setSortKeys] = useState(false);
-  const [activeAction, setActiveAction] = useState<ActionType>('format');
+  const [activeAction, setActiveAction] = useState<ActionType>('validate');
+  const [copiedInput, setCopiedInput] = useState(false);
+  const [copiedOutput, setCopiedOutput] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validationResult, setValidationResult] = useState<{
@@ -21,6 +23,28 @@ export default function JsonPage() {
   const resetStatus = () => {
     setError(null);
     setValidationResult(null);
+  };
+
+  const handleCopyInput = async () => {
+    if (!input) return;
+    try {
+      await navigator.clipboard.writeText(input);
+      setCopiedInput(true);
+      setTimeout(() => setCopiedInput(false), 2000);
+    } catch {
+      // Clipboard write failed
+    }
+  };
+
+  const handleCopyOutput = async () => {
+    if (!output) return;
+    try {
+      await navigator.clipboard.writeText(output);
+      setCopiedOutput(true);
+      setTimeout(() => setCopiedOutput(false), 2000);
+    } catch {
+      // Clipboard write failed
+    }
   };
 
   const handleFormat = async () => {
@@ -172,6 +196,14 @@ export default function JsonPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleValidate}
+            disabled={isLoading}
+            className={getButtonClass('validate')}
+          >
+            Validate
+          </button>
+          <button
+            type="button"
             onClick={handleFormat}
             disabled={isLoading}
             className={getButtonClass('format')}
@@ -185,14 +217,6 @@ export default function JsonPage() {
             className={getButtonClass('minify')}
           >
             Minify
-          </button>
-          <button
-            type="button"
-            onClick={handleValidate}
-            disabled={isLoading}
-            className={getButtonClass('validate')}
-          >
-            Validate
           </button>
         </div>
 
@@ -285,9 +309,26 @@ export default function JsonPage() {
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Input JSON
             </span>
-            <span className="text-xs text-slate-400 dark:text-slate-500">
-              {input.length.toLocaleString()} chars
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-400 dark:text-slate-500">
+                {input.length.toLocaleString()} chars
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyInput}
+                disabled={!input}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                title="Copy entire input body"
+              >
+                {copiedInput ? (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                    ✓ Copied!
+                  </span>
+                ) : (
+                  <span>Copy</span>
+                )}
+              </button>
+            </div>
           </div>
           <textarea
             value={input}
@@ -304,9 +345,26 @@ export default function JsonPage() {
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Output
             </span>
-            <span className="text-xs text-slate-400 dark:text-slate-500">
-              {output.length.toLocaleString()} chars
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-400 dark:text-slate-500">
+                {output.length.toLocaleString()} chars
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyOutput}
+                disabled={!output}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                title="Copy entire output body"
+              >
+                {copiedOutput ? (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                    ✓ Copied!
+                  </span>
+                ) : (
+                  <span>Copy</span>
+                )}
+              </button>
+            </div>
           </div>
           <textarea
             value={output}
