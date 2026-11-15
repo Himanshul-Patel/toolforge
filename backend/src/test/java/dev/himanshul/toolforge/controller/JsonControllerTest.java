@@ -175,4 +175,73 @@ class JsonControllerTest {
                 .content(requestBody))
         .andExpect(status().isBadRequest());
   }
+
+  @Test
+  void shouldReturnOkForValidJson() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\"name\\":\\"ToolForge\\"}"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.message").value("Valid JSON"));
+  }
+
+  @Test
+  void shouldReturnBadRequestForInvalidJsonWithLineAndColumn() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\n  \\"invalid\\": \\n}"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.line").exists())
+        .andExpect(jsonPath("$.column").exists())
+        .andExpect(jsonPath("$.message").exists());
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenValidateInputIsBlank() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "   "
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenValidateInputIsNull() throws Exception {
+    String requestBody = "{}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest());
+  }
 }

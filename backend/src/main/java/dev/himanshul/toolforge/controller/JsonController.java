@@ -4,8 +4,11 @@ import dev.himanshul.toolforge.dto.JsonFormatRequest;
 import dev.himanshul.toolforge.dto.JsonFormatResponse;
 import dev.himanshul.toolforge.dto.JsonMinifyRequest;
 import dev.himanshul.toolforge.dto.JsonMinifyResponse;
+import dev.himanshul.toolforge.dto.JsonValidateRequest;
+import dev.himanshul.toolforge.dto.JsonValidateResponse;
 import dev.himanshul.toolforge.service.JsonService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,5 +40,15 @@ public class JsonController {
       @Valid @RequestBody JsonMinifyRequest request) throws JacksonException {
     String minified = jsonService.minify(request.input());
     return ResponseEntity.ok(new JsonMinifyResponse(minified));
+  }
+
+  @PostMapping("/validate")
+  public ResponseEntity<JsonValidateResponse> validateJson(
+      @Valid @RequestBody JsonValidateRequest request) {
+    JsonValidateResponse result = jsonService.validate(request.input());
+    if (!result.valid()) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(result);
+    }
+    return ResponseEntity.ok(result);
   }
 }
