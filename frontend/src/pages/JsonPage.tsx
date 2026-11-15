@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatJson, minifyJson, validateJson, ApiError } from '../api/json';
+import { isLikelyPythonDict, pythonDictToJson } from '../utils/pythonDictToJson';
 
 type ActionType = 'format' | 'minify' | 'validate';
 
@@ -169,6 +170,36 @@ export default function JsonPage() {
     resetStatus();
   };
 
+  const handleConvertPythonDict = async () => {
+    const converted = pythonDictToJson(input);
+    setInput(converted);
+    resetStatus();
+    setIsLoading(true);
+    setActiveAction('format');
+
+    try {
+      const response = await formatJson({
+        input: converted,
+        indent,
+        sortKeys,
+      });
+      setOutput(response.result);
+      setValidationResult({
+        valid: true,
+        message: 'Successfully converted Python dictionary to valid JSON!',
+      });
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        setError(`Converted from Python dict, but formatting failed: ${err.message}`);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const hasSyntaxError = Boolean(error || (validationResult && !validationResult.valid));
+  const isPythonDict = hasSyntaxError && isLikelyPythonDict(input);
+
   const getButtonClass = (action: ActionType) => {
     const isActive = activeAction === action;
     return `px-4 py-2 text-sm font-medium rounded-lg transition-all ${
@@ -276,28 +307,64 @@ export default function JsonPage() {
 
       {/* Status Feedback (Error or Validation) */}
       {error && (
-        <div className="p-4 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 text-sm flex items-start gap-2">
-          <span className="font-bold">Error:</span>
-          <span>{error}</span>
+        <div className="p-4 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 text-sm flex flex-col gap-2">
+          <div className="flex items-start gap-2">
+            <span className="font-bold">Error:</span>
+            <span>{error}</span>
+          </div>
+          {isPythonDict && (
+            <div className="mt-1 pt-3 border-t border-red-200 dark:border-red-900/60 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-red-800 dark:text-red-200 flex items-center gap-1.5 font-medium">
+                <span>💡</span>
+                <span>Detected Python dictionary syntax (single quotes, True/False/None).</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleConvertPythonDict}
+                disabled={isLoading}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 transition-colors shadow-sm disabled:opacity-50"
+              >
+                Convert to JSON & Format
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {validationResult && (
         <div
-          className={`p-4 rounded-xl border text-sm flex items-start gap-2 ${
+          className={`p-4 rounded-xl border text-sm flex flex-col gap-2 ${
             validationResult.valid
               ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
               : 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
           }`}
         >
-          <span className="font-bold">{validationResult.valid ? '✓ Valid:' : '✕ Invalid:'}</span>
-          <span>
-            {validationResult.message}
-            {!validationResult.valid &&
-              validationResult.line &&
-              validationResult.column &&
-              ` (Line ${validationResult.line}, Column ${validationResult.column})`}
-          </span>
+          <div className="flex items-start gap-2">
+            <span className="font-bold">{validationResult.valid ? '✓ Valid:' : '✕ Invalid:'}</span>
+            <span>
+              {validationResult.message}
+              {!validationResult.valid &&
+                validationResult.line &&
+                validationResult.column &&
+                ` (Line ${validationResult.line}, Column ${validationResult.column})`}
+            </span>
+          </div>
+          {!validationResult.valid && isPythonDict && (
+            <div className="mt-1 pt-3 border-t border-amber-200 dark:border-amber-900/60 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-amber-800 dark:text-amber-200 flex items-center gap-1.5 font-medium">
+                <span>💡</span>
+                <span>Detected Python dictionary syntax (single quotes, True/False/None).</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleConvertPythonDict}
+                disabled={isLoading}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 transition-colors shadow-sm disabled:opacity-50"
+              >
+                Convert to JSON & Format
+              </button>
+            </div>
+          )}
         </div>
       )}
 
