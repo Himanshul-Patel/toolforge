@@ -286,8 +286,167 @@ class JsonControllerTest {
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
   }
 
+  // --- Empty String Input Cases ---
+
   @Test
-  void shouldReturnPayloadTooLargeWhenRequestExceedsSizeLimit() throws Exception {
+  void shouldReturnBadRequestWhenFormatInputIsEmptyString() throws Exception {
+    String requestBody = "{\"input\":\"\"}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.details[0].field").value("input"));
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenMinifyInputIsEmptyString() throws Exception {
+    String requestBody = "{\"input\":\"\"}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/minify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.details[0].field").value("input"));
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenValidateInputIsEmptyString() throws Exception {
+    String requestBody = "{\"input\":\"\"}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.details[0].field").value("input"));
+  }
+
+  // --- Syntax Error Cases (ApiErrorResponse) ---
+
+  @Test
+  void shouldReturnBadRequestInStandardErrorShapeWhenMinifyHasSyntaxError() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\"missing_value\\": }"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/minify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.error").value("Bad Request"))
+        .andExpect(jsonPath("$.code").value("INVALID_JSON_SYNTAX"))
+        .andExpect(jsonPath("$.path").value("/api/v1/json/minify"))
+        .andExpect(jsonPath("$.details[0].field").value("input"))
+        .andExpect(jsonPath("$.details[0].line").exists())
+        .andExpect(jsonPath("$.details[0].column").exists());
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenHttpRequestBodyItselfIsMalformedJson() throws Exception {
+    String malformedHttpBody = "{\"input\": }";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(malformedHttpBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.error").value("Bad Request"))
+        .andExpect(jsonPath("$.code").value("INVALID_JSON_SYNTAX"));
+  }
+
+  // --- Large Valid JSON Under 1 MB Limit ---
+
+  @Test
+  void shouldSuccessfullyFormatLargeValidJsonUnderLimit() throws Exception {
+    StringBuilder inner = new StringBuilder("{");
+    for (int i = 0; i < 1500; i++) {
+      if (i > 0) {
+        inner.append(",");
+      }
+      inner.append("\\\"k_").append(i).append("\\\":\\\"val_").append(i).append("\\\"");
+    }
+    inner.append("}");
+
+    String requestBody = "{\"input\":\"" + inner + "\",\"indent\":\"2\",\"sortKeys\":true}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result").exists());
+  }
+
+  @Test
+  void shouldSuccessfullyMinifyLargeValidJsonUnderLimit() throws Exception {
+    StringBuilder inner = new StringBuilder("{\\n");
+    for (int i = 0; i < 1500; i++) {
+      if (i > 0) {
+        inner.append(",\\n");
+      }
+      inner.append("  \\\"k_").append(i).append("\\\" : \\\"val_").append(i).append("\\\"");
+    }
+    inner.append("\\n}");
+
+    String requestBody = "{\"input\":\"" + inner + "\"}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/minify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result").exists());
+  }
+
+  @Test
+  void shouldSuccessfullyValidateLargeValidJsonUnderLimit() throws Exception {
+    StringBuilder inner = new StringBuilder("[");
+    for (int i = 0; i < 1500; i++) {
+      if (i > 0) {
+        inner.append(",");
+      }
+      inner.append("{\\\"id\\\":").append(i).append("}");
+    }
+    inner.append("]");
+
+    String requestBody = "{\"input\":\"" + inner + "\"}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.message").value("Valid JSON"));
+  }
+
+  // --- Oversized Payloads Exceeding 1 MB Limit (413 Payload Too Large) ---
+
+  @Test
+  void shouldReturnPayloadTooLargeWhenFormatRequestExceedsSizeLimit() throws Exception {
     byte[] oversizedPayload = new byte[1024 * 1024 + 10]; // > 1 MB
 
     mockMvc
@@ -300,5 +459,37 @@ class JsonControllerTest {
         .andExpect(jsonPath("$.error").value("Payload Too Large"))
         .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"))
         .andExpect(jsonPath("$.path").value("/api/v1/json/format"));
+  }
+
+  @Test
+  void shouldReturnPayloadTooLargeWhenMinifyRequestExceedsSizeLimit() throws Exception {
+    byte[] oversizedPayload = new byte[1024 * 1024 + 10]; // > 1 MB
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/minify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(oversizedPayload))
+        .andExpect(status().isPayloadTooLarge())
+        .andExpect(jsonPath("$.status").value(413))
+        .andExpect(jsonPath("$.error").value("Payload Too Large"))
+        .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"))
+        .andExpect(jsonPath("$.path").value("/api/v1/json/minify"));
+  }
+
+  @Test
+  void shouldReturnPayloadTooLargeWhenValidateRequestExceedsSizeLimit() throws Exception {
+    byte[] oversizedPayload = new byte[1024 * 1024 + 10]; // > 1 MB
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(oversizedPayload))
+        .andExpect(status().isPayloadTooLarge())
+        .andExpect(jsonPath("$.status").value(413))
+        .andExpect(jsonPath("$.error").value("Payload Too Large"))
+        .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"))
+        .andExpect(jsonPath("$.path").value("/api/v1/json/validate"));
   }
 }
