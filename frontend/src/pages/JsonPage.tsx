@@ -1,8 +1,8 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, type KeyboardEvent, type WheelEvent } from 'react';
 import { formatJson, minifyJson, validateJson, ApiError } from '../api/json';
 import { isLikelyPythonDict, pythonDictToJson } from '../utils/pythonDictToJson';
 
-type ActionType = 'format' | 'minify' | 'validate';
+type ModeType = 'validate' | 'format' | 'minify';
 
 interface ErrorDetails {
   message: string;
@@ -22,11 +22,12 @@ export default function JsonPage() {
   const [output, setOutput] = useState('');
   const [indent, setIndent] = useState('2');
   const [sortKeys, setSortKeys] = useState(false);
-  const [activeAction, setActiveAction] = useState<ActionType>('validate');
+  const [activeMode, setActiveMode] = useState<ModeType>('validate');
   const [copiedInput, setCopiedInput] = useState(false);
   const [copiedOutput, setCopiedOutput] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingAction, setLoadingAction] = useState<ActionType | 'convert' | null>(null);
+  const [loadingAction, setLoadingAction] = useState<ModeType | 'convert' | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDetails | null>(null);
   const [validationResult, setValidationResult] = useState<ValidationDetails | null>(null);
 
@@ -40,6 +41,12 @@ export default function JsonPage() {
   const resetStatus = () => {
     setError(null);
     setValidationResult(null);
+    setInfoNotice(null);
+  };
+
+  const handleModeChange = (mode: ModeType) => {
+    setActiveMode(mode);
+    setInfoNotice(null);
   };
 
   const handleInputScroll = () => {
@@ -58,6 +65,25 @@ export default function JsonPage() {
     if (outputTextareaRef.current && outputGutterRef.current) {
       outputGutterRef.current.scrollTop = outputTextareaRef.current.scrollTop;
     }
+  };
+
+  const handleInputGutterWheel = (e: WheelEvent<HTMLDivElement>) => {
+    if (inputTextareaRef.current) {
+      inputTextareaRef.current.scrollTop += e.deltaY;
+    }
+  };
+
+  const handleOutputGutterWheel = (e: WheelEvent<HTMLDivElement>) => {
+    if (outputTextareaRef.current) {
+      outputTextareaRef.current.scrollTop += e.deltaY;
+    }
+  };
+
+  const scrollToPosition = (target: 'input' | 'output', position: 'top' | 'bottom') => {
+    const ref = target === 'input' ? inputTextareaRef.current : outputTextareaRef.current;
+    if (!ref) return;
+    const top = position === 'top' ? 0 : ref.scrollHeight;
+    ref.scrollTo({ top, behavior: 'smooth' });
   };
 
   const copyText = async (text: string): Promise<boolean> => {
@@ -147,13 +173,6 @@ export default function JsonPage() {
   };
 
   const handleFormat = async () => {
-    setActiveAction('format');
-    if (!input.trim()) {
-      setError({ message: 'Please provide JSON input to format.' });
-      setValidationResult(null);
-      return;
-    }
-
     resetStatus();
     setIsLoading(true);
     setLoadingAction('format');
@@ -188,13 +207,6 @@ export default function JsonPage() {
   };
 
   const handleMinify = async () => {
-    setActiveAction('minify');
-    if (!input.trim()) {
-      setError({ message: 'Please provide JSON input to minify.' });
-      setValidationResult(null);
-      return;
-    }
-
     resetStatus();
     setIsLoading(true);
     setLoadingAction('minify');
@@ -225,13 +237,6 @@ export default function JsonPage() {
   };
 
   const handleValidate = async () => {
-    setActiveAction('validate');
-    if (!input.trim()) {
-      setError({ message: 'Please provide JSON input to validate.' });
-      setValidationResult(null);
-      return;
-    }
-
     resetStatus();
     setIsLoading(true);
     setLoadingAction('validate');
@@ -258,6 +263,30 @@ export default function JsonPage() {
     } finally {
       setIsLoading(false);
       setLoadingAction(null);
+    }
+  };
+
+  const handleProcess = () => {
+    if (!input.trim()) {
+      setInfoNotice(
+        `Please enter or paste JSON into the input pane to ${activeMode}, or click "Load Sample".`
+      );
+      return;
+    }
+
+    if (activeMode === 'validate') {
+      handleValidate();
+    } else if (activeMode === 'format') {
+      handleFormat();
+    } else if (activeMode === 'minify') {
+      handleMinify();
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      handleProcess();
     }
   };
 
@@ -293,7 +322,7 @@ export default function JsonPage() {
     resetStatus();
     setIsLoading(true);
     setLoadingAction('convert');
-    setActiveAction('format');
+    setActiveMode('format');
 
     try {
       const response = await formatJson({
@@ -345,15 +374,6 @@ export default function JsonPage() {
   const inputLines = input.length > 0 ? input.split('\n') : [''];
   const outputLines = output.length > 0 ? output.split('\n') : [''];
 
-  const getButtonClass = (action: ActionType) => {
-    const isActive = activeAction === action;
-    return `px-4 py-2 text-sm font-medium rounded-lg transition-all inline-flex items-center gap-1.5 ${
-      isActive
-        ? 'text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 shadow-sm'
-        : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600'
-    } disabled:opacity-50 disabled:cursor-not-allowed`;
-  };
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -366,131 +386,91 @@ export default function JsonPage() {
         </p>
       </div>
 
-      {/* Toolbar / Options */}
+      {/* Top Toolbar / Mode Selector & Options */}
       <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Left: Mode Selection Tabs */}
+        <div
+          role="tablist"
+          aria-label="JSON operations"
+          className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/60"
+        >
           <button
             type="button"
-            onClick={handleValidate}
-            disabled={isLoading}
-            className={getButtonClass('validate')}
+            role="tab"
+            aria-selected={activeMode === 'validate'}
+            onClick={() => handleModeChange('validate')}
+            className={`px-3.5 py-1.5 text-sm font-medium rounded-lg transition-all ${
+              activeMode === 'validate'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-semibold shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
           >
-            {loadingAction === 'validate' ? (
-              <>
-                <svg className="animate-spin -ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="none">
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                <span>Validating...</span>
-              </>
-            ) : (
-              <span>Validate</span>
-            )}
+            Validate
           </button>
           <button
             type="button"
-            onClick={handleFormat}
-            disabled={isLoading}
-            className={getButtonClass('format')}
+            role="tab"
+            aria-selected={activeMode === 'format'}
+            onClick={() => handleModeChange('format')}
+            className={`px-3.5 py-1.5 text-sm font-medium rounded-lg transition-all ${
+              activeMode === 'format'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-semibold shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
           >
-            {loadingAction === 'format' ? (
-              <>
-                <svg className="animate-spin -ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="none">
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                <span>Formatting...</span>
-              </>
-            ) : (
-              <span>Format</span>
-            )}
+            Format
           </button>
           <button
             type="button"
-            onClick={handleMinify}
-            disabled={isLoading}
-            className={getButtonClass('minify')}
+            role="tab"
+            aria-selected={activeMode === 'minify'}
+            onClick={() => handleModeChange('minify')}
+            className={`px-3.5 py-1.5 text-sm font-medium rounded-lg transition-all ${
+              activeMode === 'minify'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-semibold shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
           >
-            {loadingAction === 'minify' ? (
-              <>
-                <svg className="animate-spin -ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="none">
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                <span>Minifying...</span>
-              </>
-            ) : (
-              <span>Minify</span>
-            )}
+            Minify
           </button>
         </div>
 
-        {/* Configurations & Secondary Controls */}
+        {/* Right: Configurations & Secondary Controls */}
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          {/* Indent Selector */}
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="indent-select"
-              className="font-medium text-slate-700 dark:text-slate-300"
-            >
-              Indent:
-            </label>
-            <select
-              id="indent-select"
-              value={indent}
-              onChange={(e) => setIndent(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="2">2 spaces</option>
-              <option value="4">4 spaces</option>
-              <option value="tab">Tabs</option>
-            </select>
-          </div>
+          {/* Indent Selector (Only shown for Format mode) */}
+          {activeMode === 'format' && (
+            <>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="indent-select"
+                  className="font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Indent:
+                </label>
+                <select
+                  id="indent-select"
+                  value={indent}
+                  onChange={(e) => setIndent(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="2">2 spaces</option>
+                  <option value="4">4 spaces</option>
+                  <option value="tab">Tabs</option>
+                </select>
+              </div>
 
-          {/* Sort Keys Checkbox */}
-          <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700 dark:text-slate-300">
-            <input
-              type="checkbox"
-              checked={sortKeys}
-              onChange={(e) => setSortKeys(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800"
-            />
-            Sort keys
-          </label>
+              {/* Sort Keys Checkbox */}
+              <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={sortKeys}
+                  onChange={(e) => setSortKeys(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+                />
+                Sort keys
+              </label>
+            </>
+          )}
 
           {/* Quick Tools */}
           <div className="flex items-center gap-2 border-l border-slate-200 dark:border-slate-700 pl-4">
@@ -512,6 +492,33 @@ export default function JsonPage() {
           </div>
         </div>
       </div>
+
+      {/* Info Notice (e.g. Empty Input) */}
+      {infoNotice && (
+        <div className="p-3.5 rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200 text-sm shadow-sm flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <svg
+              className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+            >
+              <path
+                fillRule="evenodd"
+                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                clipRule="evenodd"
+              />
+            </svg>
+            <span>{infoNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setInfoNotice(null)}
+            className="text-sky-600 dark:text-sky-400 hover:text-sky-800 dark:hover:text-sky-200 text-xs font-semibold px-2 py-1 rounded"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Active Error Banner with Line, Column, and Code Snippet */}
       {activeError && (
@@ -647,8 +654,8 @@ export default function JsonPage() {
       {/* Editor Grid: Input and Output Panes with Line Numbers and Highlighting */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Input Pane */}
-        <div className="flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50">
+        <div className="flex flex-col h-[520px] max-h-[520px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 shrink-0">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Input JSON
             </span>
@@ -657,6 +664,27 @@ export default function JsonPage() {
                 {inputLines.length} {inputLines.length === 1 ? 'line' : 'lines'} ·{' '}
                 {input.length.toLocaleString()} chars
               </span>
+              {inputLines.length > 20 && (
+                <div className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 border-r border-slate-200 dark:border-slate-700 pr-2">
+                  <button
+                    type="button"
+                    onClick={() => scrollToPosition('input', 'top')}
+                    className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
+                    title="Scroll to top of input"
+                  >
+                    ↑ Top
+                  </button>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => scrollToPosition('input', 'bottom')}
+                    className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
+                    title="Scroll to bottom of input"
+                  >
+                    ↓ Bottom
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={handleCopyInput}
@@ -701,11 +729,12 @@ export default function JsonPage() {
             </div>
           </div>
 
-          <div className="relative flex flex-1 h-[460px] overflow-hidden font-mono text-sm">
+          <div className="relative flex flex-1 min-h-0 h-full overflow-hidden font-mono text-sm">
             {/* Line Numbers Gutter */}
             <div
               ref={inputGutterRef}
-              className="select-none py-4 px-2.5 min-w-[3rem] text-right bg-slate-100/50 dark:bg-slate-950/50 border-r border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 overflow-hidden shrink-0"
+              onWheel={handleInputGutterWheel}
+              className="select-none py-4 px-2.5 min-w-[3rem] h-full max-h-full text-right bg-slate-100/50 dark:bg-slate-950/50 border-r border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 overflow-hidden shrink-0"
               aria-hidden="true"
             >
               {inputLines.map((_, i) => {
@@ -729,7 +758,7 @@ export default function JsonPage() {
             </div>
 
             {/* Editor Area with Background Line Highlights */}
-            <div className="relative flex-1 h-full overflow-hidden">
+            <div className="relative flex-1 h-full max-h-full min-h-0 overflow-hidden">
               <div
                 ref={inputHighlightRef}
                 className="absolute inset-0 pointer-events-none py-4 px-4 overflow-hidden"
@@ -754,20 +783,24 @@ export default function JsonPage() {
               <textarea
                 ref={inputTextareaRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  if (infoNotice) setInfoNotice(null);
+                }}
+                onKeyDown={handleKeyDown}
                 onScroll={handleInputScroll}
                 placeholder="Paste or type JSON here..."
                 wrap="off"
                 spellCheck={false}
-                className="relative z-10 w-full h-full p-4 font-mono text-sm leading-6 bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 resize-none focus:outline-none overflow-auto"
+                className="relative z-10 w-full h-full max-h-full p-4 font-mono text-sm leading-6 bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 resize-none focus:outline-none editor-scroller"
               />
             </div>
           </div>
         </div>
 
         {/* Output Pane */}
-        <div className="flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50">
+        <div className="flex flex-col h-[520px] max-h-[520px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 shrink-0">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Output
             </span>
@@ -776,6 +809,27 @@ export default function JsonPage() {
                 {outputLines.length} {outputLines.length === 1 ? 'line' : 'lines'} ·{' '}
                 {output.length.toLocaleString()} chars
               </span>
+              {outputLines.length > 20 && (
+                <div className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 border-r border-slate-200 dark:border-slate-700 pr-2">
+                  <button
+                    type="button"
+                    onClick={() => scrollToPosition('output', 'top')}
+                    className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
+                    title="Scroll to top of output"
+                  >
+                    ↑ Top
+                  </button>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => scrollToPosition('output', 'bottom')}
+                    className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
+                    title="Scroll to bottom of output"
+                  >
+                    ↓ Bottom
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={handleCopyOutput}
@@ -820,11 +874,12 @@ export default function JsonPage() {
             </div>
           </div>
 
-          <div className="relative flex flex-1 h-[460px] overflow-hidden font-mono text-sm bg-slate-50/50 dark:bg-slate-950/50">
+          <div className="relative flex flex-1 min-h-0 h-full overflow-hidden font-mono text-sm bg-slate-50/50 dark:bg-slate-950/50">
             {/* Output Line Numbers Gutter */}
             <div
               ref={outputGutterRef}
-              className="select-none py-4 px-2.5 min-w-[3rem] text-right bg-slate-100/50 dark:bg-slate-950/50 border-r border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 overflow-hidden shrink-0"
+              onWheel={handleOutputGutterWheel}
+              className="select-none py-4 px-2.5 min-w-[3rem] h-full max-h-full text-right bg-slate-100/50 dark:bg-slate-950/50 border-r border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 overflow-hidden shrink-0"
               aria-hidden="true"
             >
               {outputLines.map((_, i) => (
@@ -842,10 +897,97 @@ export default function JsonPage() {
               placeholder="Result will appear here after formatting or minifying..."
               wrap="off"
               spellCheck={false}
-              className="w-full h-full p-4 font-mono text-sm leading-6 bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 resize-none focus:outline-none overflow-auto"
+              className="w-full h-full max-h-full p-4 font-mono text-sm leading-6 bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 resize-none focus:outline-none editor-scroller"
             />
           </div>
         </div>
+      </div>
+
+      {/* Bottom Action Area: Centered Process Button */}
+      <div className="flex justify-center pt-2">
+        <button
+          type="button"
+          onClick={handleProcess}
+          disabled={isLoading}
+          className="inline-flex items-center gap-2 px-8 py-3 text-sm font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        >
+          {isLoading && loadingAction === activeMode ? (
+            <>
+              <svg className="animate-spin -ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="none">
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                />
+              </svg>
+              <span>
+                {activeMode === 'validate'
+                  ? 'Validating...'
+                  : activeMode === 'format'
+                    ? 'Formatting...'
+                    : 'Minifying...'}
+              </span>
+            </>
+          ) : (
+            <>
+              {activeMode === 'validate' && (
+                <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                  <path
+                    fillRule="evenodd"
+                    d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              )}
+              {activeMode === 'format' && (
+                <svg
+                  className="w-4 h-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
+              )}
+              {activeMode === 'minify' && (
+                <svg
+                  className="w-4 h-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="4 14 10 14 10 20" />
+                  <polyline points="20 10 14 10 14 4" />
+                  <line x1="14" y1="10" x2="21" y2="3" />
+                  <line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+              )}
+              <span>
+                {activeMode === 'validate'
+                  ? 'Validate JSON'
+                  : activeMode === 'format'
+                    ? 'Format JSON'
+                    : 'Minify JSON'}
+              </span>
+            </>
+          )}
+        </button>
       </div>
     </div>
   );
