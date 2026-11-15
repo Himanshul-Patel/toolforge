@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.himanshul.toolforge.exception.GlobalExceptionHandler;
+import dev.himanshul.toolforge.filter.RequestSizeLimitFilter;
 import dev.himanshul.toolforge.service.JsonService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(JsonController.class)
-@Import(JsonService.class)
+@Import({JsonService.class, GlobalExceptionHandler.class, RequestSizeLimitFilter.class})
 class JsonControllerTest {
 
   @Autowired private MockMvc mockMvc;
@@ -109,7 +111,12 @@ class JsonControllerTest {
             post("/api/v1/json/format")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.error").value("Bad Request"))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.path").value("/api/v1/json/format"))
+        .andExpect(jsonPath("$.details[0].field").value("input"));
   }
 
   @Test
@@ -126,7 +133,33 @@ class JsonControllerTest {
             post("/api/v1/json/format")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+  }
+
+  @Test
+  void shouldReturnBadRequestInStandardErrorShapeWhenFormatHasSyntaxError() throws Exception {
+    String requestBody =
+        """
+        {
+          "input": "{\\"broken\\": }"
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.error").value("Bad Request"))
+        .andExpect(jsonPath("$.code").value("INVALID_JSON_SYNTAX"))
+        .andExpect(jsonPath("$.path").value("/api/v1/json/format"))
+        .andExpect(jsonPath("$.details[0].field").value("input"))
+        .andExpect(jsonPath("$.details[0].line").exists())
+        .andExpect(jsonPath("$.details[0].column").exists());
   }
 
   @Test
@@ -161,7 +194,9 @@ class JsonControllerTest {
             post("/api/v1/json/minify")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
   }
 
   @Test
@@ -173,7 +208,9 @@ class JsonControllerTest {
             post("/api/v1/json/minify")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
   }
 
   @Test
@@ -230,7 +267,9 @@ class JsonControllerTest {
             post("/api/v1/json/validate")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
   }
 
   @Test
@@ -242,6 +281,24 @@ class JsonControllerTest {
             post("/api/v1/json/validate")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+  }
+
+  @Test
+  void shouldReturnPayloadTooLargeWhenRequestExceedsSizeLimit() throws Exception {
+    byte[] oversizedPayload = new byte[1024 * 1024 + 10]; // > 1 MB
+
+    mockMvc
+        .perform(
+            post("/api/v1/json/format")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(oversizedPayload))
+        .andExpect(status().isPayloadTooLarge())
+        .andExpect(jsonPath("$.status").value(413))
+        .andExpect(jsonPath("$.error").value("Payload Too Large"))
+        .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"))
+        .andExpect(jsonPath("$.path").value("/api/v1/json/format"));
   }
 }
