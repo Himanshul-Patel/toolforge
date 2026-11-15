@@ -1,5 +1,6 @@
 package dev.himanshul.toolforge.service;
 
+import dev.himanshul.toolforge.dto.JsonValidateResponse;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.util.DefaultIndenter;
@@ -44,6 +45,26 @@ public class JsonService {
 
     // 2. Default serializer writes compact JSON without pretty printer
     return objectMapper.writeValueAsString(jsonObject);
+  }
+
+  public JsonValidateResponse validate(String rawJson) {
+    try {
+      objectMapper.readTree(rawJson);
+      return new JsonValidateResponse(true, null, null, "Valid JSON");
+    } catch (JacksonException e) {
+      Integer line = e.getLocation() != null ? (int) e.getLocation().getLineNr() : null;
+      Integer column = e.getLocation() != null ? (int) e.getLocation().getColumnNr() : null;
+      String cleanMessage = extractCleanMessage(e);
+      return new JsonValidateResponse(false, line, column, cleanMessage);
+    }
+  }
+
+  private String extractCleanMessage(JacksonException e) {
+    String message = e.getOriginalMessage();
+    if (message == null || message.isBlank()) {
+      return "Invalid JSON syntax";
+    }
+    return message;
   }
 
   private String resolveIndent(String indent) {
