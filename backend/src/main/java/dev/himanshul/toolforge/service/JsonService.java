@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.util.DefaultIndenter;
 import tools.jackson.core.util.DefaultPrettyPrinter;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.SerializationFeature;
@@ -48,8 +49,14 @@ public class JsonService {
   }
 
   public JsonValidateResponse validate(String rawJson) {
+    if (rawJson == null || rawJson.isBlank()) {
+      return new JsonValidateResponse(false, 1, 1, "JSON input cannot be empty");
+    }
     try {
-      objectMapper.readTree(rawJson);
+      JsonNode node = objectMapper.readTree(rawJson);
+      if (node == null || node.isMissingNode()) {
+        return new JsonValidateResponse(false, 1, 1, "JSON input cannot be empty");
+      }
       return new JsonValidateResponse(true, null, null, "Valid JSON");
     } catch (JacksonException e) {
       Integer line = e.getLocation() != null ? (int) e.getLocation().getLineNr() : null;
