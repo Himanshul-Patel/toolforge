@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { formatJson, minifyJson, validateJson, ApiError } from '../api/json';
 
+type ActionType = 'format' | 'minify' | 'validate';
+
 export default function JsonPage() {
   const [input, setInput] = useState('');
   const [output, setOutput] = useState('');
   const [indent, setIndent] = useState('2');
   const [sortKeys, setSortKeys] = useState(false);
+  const [activeAction, setActiveAction] = useState<ActionType>('format');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validationResult, setValidationResult] = useState<{
@@ -21,6 +24,7 @@ export default function JsonPage() {
   };
 
   const handleFormat = async () => {
+    setActiveAction('format');
     if (!input.trim()) {
       setError('Please provide JSON input to format.');
       setValidationResult(null);
@@ -54,6 +58,7 @@ export default function JsonPage() {
   };
 
   const handleMinify = async () => {
+    setActiveAction('minify');
     if (!input.trim()) {
       setError('Please provide JSON input to minify.');
       setValidationResult(null);
@@ -83,6 +88,7 @@ export default function JsonPage() {
   };
 
   const handleValidate = async () => {
+    setActiveAction('validate');
     if (!input.trim()) {
       setError('Please provide JSON input to validate.');
       setValidationResult(null);
@@ -139,6 +145,15 @@ export default function JsonPage() {
     resetStatus();
   };
 
+  const getButtonClass = (action: ActionType) => {
+    const isActive = activeAction === action;
+    return `px-4 py-2 text-sm font-medium rounded-lg transition-all ${
+      isActive
+        ? 'text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 shadow-sm'
+        : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600'
+    } disabled:opacity-50 disabled:cursor-not-allowed`;
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -159,7 +174,7 @@ export default function JsonPage() {
             type="button"
             onClick={handleFormat}
             disabled={isLoading}
-            className="px-4 py-2 text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className={getButtonClass('format')}
           >
             Format
           </button>
@@ -167,7 +182,7 @@ export default function JsonPage() {
             type="button"
             onClick={handleMinify}
             disabled={isLoading}
-            className="px-4 py-2 text-sm font-medium rounded-lg text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className={getButtonClass('minify')}
           >
             Minify
           </button>
@@ -175,7 +190,7 @@ export default function JsonPage() {
             type="button"
             onClick={handleValidate}
             disabled={isLoading}
-            className="px-4 py-2 text-sm font-medium rounded-lg text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className={getButtonClass('validate')}
           >
             Validate
           </button>
