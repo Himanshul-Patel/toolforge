@@ -1,8 +1,10 @@
-import { useState, useRef, type KeyboardEvent, type WheelEvent } from 'react';
+import { useState, useRef, useMemo, type KeyboardEvent, type WheelEvent } from 'react';
 import { formatJson, minifyJson, validateJson, ApiError } from '../api/json';
 import { isLikelyPythonDict, pythonDictToJson } from '../utils/pythonDictToJson';
+import { JsonTreeView } from '../components/JsonTreeView';
 
 type ModeType = 'validate' | 'format' | 'minify';
+type OutputViewType = 'code' | 'tree';
 
 interface ErrorDetails {
   message: string;
@@ -23,6 +25,7 @@ export default function JsonPage() {
   const [indent, setIndent] = useState('2');
   const [sortKeys, setSortKeys] = useState(false);
   const [activeMode, setActiveMode] = useState<ModeType>('validate');
+  const [outputView, setOutputView] = useState<OutputViewType>('code');
   const [copiedInput, setCopiedInput] = useState(false);
   const [copiedOutput, setCopiedOutput] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -373,6 +376,19 @@ export default function JsonPage() {
 
   const inputLines = input.length > 0 ? input.split('\n') : [''];
   const outputLines = output.length > 0 ? output.split('\n') : [''];
+
+  const activeJsonForTree = useMemo(() => {
+    const source = output.trim() || (validationResult?.valid ? input.trim() : '');
+    if (!source) return null;
+    try {
+      return { data: JSON.parse(source), error: null };
+    } catch (err) {
+      return {
+        data: null,
+        error: err instanceof Error ? err.message : 'Invalid JSON content',
+      };
+    }
+  }, [output, validationResult, input]);
 
   return (
     <div className="space-y-6">
@@ -800,106 +816,228 @@ export default function JsonPage() {
 
         {/* Output Pane */}
         <div className="flex flex-col h-[520px] max-h-[520px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 shrink-0">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Output
-            </span>
+          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 shrink-0">
             <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-400 dark:text-slate-500">
-                {outputLines.length} {outputLines.length === 1 ? 'line' : 'lines'} ·{' '}
-                {output.length.toLocaleString()} chars
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Output
               </span>
-              {outputLines.length > 20 && (
-                <div className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 border-r border-slate-200 dark:border-slate-700 pr-2">
-                  <button
-                    type="button"
-                    onClick={() => scrollToPosition('output', 'top')}
-                    className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
-                    title="Scroll to top of output"
-                  >
-                    ↑ Top
-                  </button>
-                  <span>·</span>
-                  <button
-                    type="button"
-                    onClick={() => scrollToPosition('output', 'bottom')}
-                    className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
-                    title="Scroll to bottom of output"
-                  >
-                    ↓ Bottom
-                  </button>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={handleCopyOutput}
-                disabled={!output}
-                aria-label="Copy output to clipboard"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-                title="Copy entire output body"
+
+              {/* View Switcher: Code vs Tree */}
+              <div
+                role="tablist"
+                aria-label="Output view modes"
+                className="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-xs"
               >
-                {copiedOutput ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
-                    <svg
-                      className="w-3.5 h-3.5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                    <span>Copied!</span>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={outputView === 'code'}
+                  onClick={() => setOutputView('code')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                    outputView === 'code'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <svg
+                    className="w-3 h-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <polyline points="16 18 22 12 16 6" />
+                    <polyline points="8 6 2 12 8 18" />
+                  </svg>
+                  <span>Code</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={outputView === 'tree'}
+                  onClick={() => setOutputView('tree')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                    outputView === 'tree'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <svg
+                    className="w-3 h-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <line x1="6" y1="3" x2="6" y2="15" />
+                    <circle cx="18" cy="6" r="3" />
+                    <circle cx="6" cy="18" r="3" />
+                    <path d="M18 9a9 9 0 0 1-9 9" />
+                  </svg>
+                  <span>Tree</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {outputView === 'code' && (
+                <>
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                    {outputLines.length} {outputLines.length === 1 ? 'line' : 'lines'} ·{' '}
+                    {output.length.toLocaleString()} chars
                   </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1">
+                  {outputLines.length > 20 && (
+                    <div className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 border-r border-slate-200 dark:border-slate-700 pr-2">
+                      <button
+                        type="button"
+                        onClick={() => scrollToPosition('output', 'top')}
+                        className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
+                        title="Scroll to top of output"
+                      >
+                        ↑ Top
+                      </button>
+                      <span>·</span>
+                      <button
+                        type="button"
+                        onClick={() => scrollToPosition('output', 'bottom')}
+                        className="hover:text-indigo-600 dark:hover:text-indigo-400 px-1 py-0.5 rounded transition-colors"
+                        title="Scroll to bottom of output"
+                      >
+                        ↓ Bottom
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleCopyOutput}
+                    disabled={!output}
+                    aria-label="Copy output to clipboard"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                    title="Copy entire output body"
+                  >
+                    {copiedOutput ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <svg
+                          className="w-3.5 h-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        <span>Copied!</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <svg
+                          className="w-3.5 h-3.5"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                        <span>Copy</span>
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Output Content: Code View or Tree View */}
+          {outputView === 'code' ? (
+            <div className="relative flex flex-1 min-h-0 h-full overflow-hidden font-mono text-sm bg-slate-50/50 dark:bg-slate-950/50">
+              {/* Output Line Numbers Gutter */}
+              <div
+                ref={outputGutterRef}
+                onWheel={handleOutputGutterWheel}
+                className="select-none py-4 px-2.5 min-w-[3rem] h-full max-h-full text-right bg-slate-100/50 dark:bg-slate-950/50 border-r border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 overflow-hidden shrink-0"
+                aria-hidden="true"
+              >
+                {outputLines.map((_, i) => (
+                  <div key={i + 1} className="h-6 leading-6 text-xs">
+                    {i + 1}
+                  </div>
+                ))}
+              </div>
+
+              <textarea
+                ref={outputTextareaRef}
+                value={output}
+                readOnly
+                onScroll={handleOutputScroll}
+                placeholder="Result will appear here after formatting or minifying..."
+                wrap="off"
+                spellCheck={false}
+                className="w-full h-full max-h-full p-4 font-mono text-sm leading-6 bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 resize-none focus:outline-none editor-scroller"
+              />
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 h-full overflow-hidden bg-white dark:bg-slate-900">
+              {activeJsonForTree?.data !== null && activeJsonForTree?.data !== undefined ? (
+                <JsonTreeView data={activeJsonForTree.data} />
+              ) : activeJsonForTree?.error ? (
+                <div className="flex flex-col items-center justify-center h-full p-6 text-center">
+                  <span className="p-3 bg-red-100 dark:bg-red-950/50 text-red-600 dark:text-red-400 rounded-full mb-3">
                     <svg
-                      className="w-3.5 h-3.5"
+                      className="w-5 h-5"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
                       strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
                     >
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
                     </svg>
-                    <span>Copy</span>
                   </span>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="relative flex flex-1 min-h-0 h-full overflow-hidden font-mono text-sm bg-slate-50/50 dark:bg-slate-950/50">
-            {/* Output Line Numbers Gutter */}
-            <div
-              ref={outputGutterRef}
-              onWheel={handleOutputGutterWheel}
-              className="select-none py-4 px-2.5 min-w-[3rem] h-full max-h-full text-right bg-slate-100/50 dark:bg-slate-950/50 border-r border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 overflow-hidden shrink-0"
-              aria-hidden="true"
-            >
-              {outputLines.map((_, i) => (
-                <div key={i + 1} className="h-6 leading-6 text-xs">
-                  {i + 1}
+                  <p className="font-semibold text-slate-800 dark:text-slate-200 text-sm">
+                    Cannot render Tree View
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
+                    {activeJsonForTree.error}
+                  </p>
                 </div>
-              ))}
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full p-6 text-center text-slate-400 dark:text-slate-500">
+                  <span className="p-3 bg-slate-100 dark:bg-slate-800 rounded-full mb-3 text-slate-400 dark:text-slate-500">
+                    <svg
+                      className="w-6 h-6"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <line x1="6" y1="3" x2="6" y2="15" />
+                      <circle cx="18" cy="6" r="3" />
+                      <circle cx="6" cy="18" r="3" />
+                      <path d="M18 9a9 9 0 0 1-9 9" />
+                    </svg>
+                  </span>
+                  <p className="font-medium text-slate-700 dark:text-slate-300 text-sm">
+                    Tree View Ready
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
+                    Enter valid JSON and click Format, Minify, or Validate to explore it in this
+                    interactive collapsible tree view.
+                  </p>
+                </div>
+              )}
             </div>
-
-            <textarea
-              ref={outputTextareaRef}
-              value={output}
-              readOnly
-              onScroll={handleOutputScroll}
-              placeholder="Result will appear here after formatting or minifying..."
-              wrap="off"
-              spellCheck={false}
-              className="w-full h-full max-h-full p-4 font-mono text-sm leading-6 bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 resize-none focus:outline-none editor-scroller"
-            />
-          </div>
+          )}
         </div>
       </div>
 
