@@ -72,6 +72,25 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
   }
 
+  @ExceptionHandler(InvalidDiffJsonException.class)
+  public ResponseEntity<ApiErrorResponse> handleInvalidDiffJson(
+      InvalidDiffJsonException ex, HttpServletRequest request) {
+
+    List<ApiErrorDetail> details =
+        List.of(new ApiErrorDetail(ex.getField(), ex.getMessage(), ex.getLine(), ex.getColumn()));
+
+    ApiErrorResponse errorResponse =
+        ApiErrorResponse.of(
+            HttpStatus.BAD_REQUEST.value(),
+            HttpStatus.BAD_REQUEST.getReasonPhrase(),
+            "INVALID_JSON_SYNTAX",
+            ex.getMessage(),
+            details,
+            request.getRequestURI());
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+  }
+
   @ExceptionHandler(HttpMessageNotReadableException.class)
   public ResponseEntity<ApiErrorResponse> handleMessageNotReadable(
       HttpMessageNotReadableException ex, HttpServletRequest request) {
