@@ -2,6 +2,9 @@
 
 ToolForge is a decoupled full-stack developer utilities portal with three core tools implemented (Phases **P0–P3** complete), backed by a Spring Boot REST API and a React + TypeScript SPA.
 
+- **Live App (Vercel)**: [https://toolforge-nu.vercel.app/](https://toolforge-nu.vercel.app/)
+- **Backend API Health (Render)**: [https://toolforge-gzbm.onrender.com/api/v1/health](https://toolforge-gzbm.onrender.com/api/v1/health) *(free tier may take ~30–60s to wake after idle)*
+
 ---
 
 ## Features Implemented
