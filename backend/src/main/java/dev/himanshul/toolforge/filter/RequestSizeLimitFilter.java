@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
@@ -22,13 +23,31 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 public class RequestSizeLimitFilter extends OncePerRequestFilter {
 
   private final long maxRequestSizeBytes;
+  private final long maxBase64RequestSizeBytes;
   private final HandlerExceptionResolver resolver;
 
+  public RequestSizeLimitFilter(long maxRequestSizeBytes, HandlerExceptionResolver resolver) {
+    this(maxRequestSizeBytes, maxRequestSizeBytes, resolver);
+  }
+
+  @Autowired
   public RequestSizeLimitFilter(
       @Value("${app.limits.max-request-size:1048576}") long maxRequestSizeBytes,
+      @Value("${app.limits.max-base64-request-size:8388608}") long maxBase64RequestSizeBytes,
       @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
     this.maxRequestSizeBytes = maxRequestSizeBytes;
+    this.maxBase64RequestSizeBytes = maxBase64RequestSizeBytes;
     this.resolver = resolver;
+  }
+
+  private long resolveLimitForRequest(HttpServletRequest request) {
+    String uri = request.getRequestURI();
+    if (uri != null
+        && (uri.endsWith("/api/v1/base64/image/encode")
+            || uri.endsWith("/api/v1/base64/image/decode"))) {
+      return maxBase64RequestSizeBytes;
+    }
+    return maxRequestSizeBytes;
   }
 
   @Override
@@ -36,6 +55,7 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
 
+    long limitBytes = resolveLimitForRequest(request);
     long contentLength = request.getContentLengthLong();
     if (contentLength <= 0) {
       String header = request.getHeader("Content-Length");
@@ -47,9 +67,8 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
         }
       }
     }
-    if (contentLength > maxRequestSizeBytes) {
-      PayloadTooLargeException ex =
-          new PayloadTooLargeException(contentLength, maxRequestSizeBytes);
+    if (contentLength > limitBytes) {
+      PayloadTooLargeException ex = new PayloadTooLargeException(contentLength, limitBytes);
       if (resolver.resolveException(request, response, null, ex) == null) {
         throw ex;
       }
@@ -65,7 +84,7 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
             if (inputStream == null) {
               inputStream =
                   new BoundedServletInputStream(
-                      request.getInputStream(), maxRequestSizeBytes, request, response, resolver);
+                      request.getInputStream(), limitBytes, request, response, resolver);
             }
             return inputStream;
           }
