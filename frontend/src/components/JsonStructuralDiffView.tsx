@@ -4,6 +4,8 @@ import type { JsonDiffChange } from '../api/diff';
 export interface JsonStructuralDiffViewProps {
   changes: JsonDiffChange[];
   identical: boolean;
+  ignoreKeyOrder?: boolean;
+  ignoreWhitespace?: boolean;
 }
 
 type ChangeFilter = 'ALL' | 'CHANGED' | 'ADDED' | 'REMOVED';
@@ -20,6 +22,8 @@ function formatJsonValue(value: unknown): string {
 export const JsonStructuralDiffView: React.FC<JsonStructuralDiffViewProps> = ({
   changes,
   identical,
+  ignoreKeyOrder = true,
+  ignoreWhitespace = true,
 }) => {
   const [filterType, setFilterType] = useState<ChangeFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,10 +53,18 @@ export const JsonStructuralDiffView: React.FC<JsonStructuralDiffViewProps> = ({
   };
 
   if (identical || changes.length === 0) {
+    let identicalNote = 'ignoring key order and whitespace';
+    if (ignoreKeyOrder && !ignoreWhitespace) {
+      identicalNote = 'ignoring key order; whitespace matches';
+    } else if (!ignoreKeyOrder && ignoreWhitespace) {
+      identicalNote = 'ignoring whitespace; key order matches';
+    } else if (!ignoreKeyOrder && !ignoreWhitespace) {
+      identicalNote = 'exact match including key order and whitespace';
+    }
+
     return (
       <div className="p-8 text-center text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50/40 dark:bg-emerald-950/20">
-        No structural differences — both JSON values are semantically identical (ignoring key order
-        and whitespace).
+        No structural differences — both JSON values are semantically identical ({identicalNote}).
       </div>
     );
   }

@@ -16,6 +16,7 @@ import dev.himanshul.toolforge.dto.UnifiedDiffLineDto;
 import dev.himanshul.toolforge.exception.InvalidDiffJsonException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -30,6 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.node.ArrayNode;
 
 @Service
 public class DiffService {
@@ -37,7 +39,8 @@ public class DiffService {
   private static final Pattern SIMPLE_IDENTIFIER = Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]*$");
 
   private final ObjectMapper objectMapper;
-  private final ObjectWriter canonicalWriter;
+  private final ObjectWriter sortedCanonicalWriter;
+  private final ObjectWriter unsortedCanonicalWriter;
 
   public DiffService(ObjectMapper objectMapper) {
     this.objectMapper = objectMapper;
@@ -47,8 +50,9 @@ public class DiffService {
     DefaultIndenter indenter = new DefaultIndenter("  ", "\n");
     printer.indentObjectsWith(indenter);
     printer.indentArraysWith(indenter);
-    this.canonicalWriter =
+    this.sortedCanonicalWriter =
         objectMapper.writer().with(printer).with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+    this.unsortedCanonicalWriter = objectMapper.writer().with(printer);
   }
 
   public TextDiffResponse diffText(
@@ -95,11 +99,39 @@ public class DiffService {
   }
 
   public JsonDiffResponse diffJson(String leftRaw, String rightRaw) {
+    return diffJson(leftRaw, rightRaw, true, true);
+  }
+
+  public JsonDiffResponse diffJson(
+      String leftRaw, String rightRaw, boolean ignoreKeyOrder, boolean ignoreWhitespace) {
     JsonNode leftNode = parseJsonNode("left", leftRaw);
     JsonNode rightNode = parseJsonNode("right", rightRaw);
 
     List<JsonDiffChangeDto> changes = new ArrayList<>();
-    diffJsonNodes("$", leftNode, rightNode, changes);
+    diffJsonNodes("$", leftNode, rightNode, ignoreKeyOrder, changes);
+
+    String normalizedLeft;
+    String normalizedRight;
+    if (ignoreWhitespace) {
+      normalizedLeft = writeCanonicalJson(leftNode, ignoreKeyOrder);
+      normalizedRight = writeCanonicalJson(rightNode, ignoreKeyOrder);
+    } else {
+      normalizedLeft = normalizeEol(leftRaw);
+      normalizedRight = normalizeEol(rightRaw);
+      boolean whitespaceDiffers =
+          ignoreKeyOrder
+              ? !extractWhitespaceSignature(normalizedLeft)
+                  .equals(extractWhitespaceSignature(normalizedRight))
+              : !normalizedLeft.equals(normalizedRight);
+      if (changes.isEmpty() && whitespaceDiffers) {
+        changes.add(
+            new JsonDiffChangeDto(
+                "$",
+                "CHANGED",
+                objectMapper.getNodeFactory().stringNode(normalizedLeft),
+                objectMapper.getNodeFactory().stringNode(normalizedRight)));
+      }
+    }
 
     int added = 0;
     int removed = 0;
@@ -118,8 +150,6 @@ public class DiffService {
     boolean identical = changes.isEmpty();
     JsonDiffSummaryDto summary = new JsonDiffSummaryDto(added, removed, changed, changes.size());
 
-    String normalizedLeft = writeCanonicalJson(leftNode);
-    String normalizedRight = writeCanonicalJson(rightNode);
     TextDiffResponse lineDiff =
         identical
             ? diffText(normalizedLeft, normalizedLeft, false, false, 3)
@@ -156,15 +186,117 @@ public class DiffService {
     }
   }
 
-  private String writeCanonicalJson(JsonNode node) {
+  private String writeCanonicalJson(JsonNode node, boolean sortKeys) {
     Object rawObject = objectMapper.treeToValue(node, Object.class);
-    return canonicalWriter.writeValueAsString(rawObject);
+    return (sortKeys ? sortedCanonicalWriter : unsortedCanonicalWriter)
+        .writeValueAsString(rawObject);
+  }
+
+  private String normalizeEol(String text) {
+    return text.replace("\r\n", "\n").replace("\r", "\n");
+  }
+
+  private ArrayNode toStringArrayNode(List<String> values) {
+    ArrayNode array = objectMapper.getNodeFactory().arrayNode();
+    for (String value : values) {
+      array.add(value);
+    }
+    return array;
+  }
+
+  private List<String> extractWhitespaceSignature(String raw) {
+    List<String> gaps = new ArrayList<>();
+    int len = raw.length();
+    int i = 0;
+    String prevKind = "START";
+    while (i < len) {
+      int wsStart = i;
+      while (i < len && Character.isWhitespace(raw.charAt(i))) {
+        i++;
+      }
+      String ws = raw.substring(wsStart, i);
+      if (i >= len) {
+        gaps.add(prevKind + "->END:" + ws);
+        return sortAndReturn(gaps);
+      }
+      char ch = raw.charAt(i);
+      String nextKind = tokenKind(ch);
+      gaps.add(prevKind + "->" + nextKind + ":" + ws);
+      if (ch == '"') {
+        i = skipJsonString(raw, i);
+      } else if ("VAL".equals(nextKind)) {
+        while (i < len && isValueChar(raw.charAt(i))) {
+          i++;
+        }
+      } else {
+        i++;
+      }
+      prevKind = nextKind;
+    }
+    gaps.add(prevKind + "->END:");
+    return sortAndReturn(gaps);
+  }
+
+  private List<String> sortAndReturn(List<String> gaps) {
+    Collections.sort(gaps);
+    return gaps;
+  }
+
+  private String tokenKind(char ch) {
+    return switch (ch) {
+      case '{', '}', '[', ']', ':', ',' -> String.valueOf(ch);
+      default -> "VAL";
+    };
+  }
+
+  private int skipJsonString(String raw, int start) {
+    int i = start + 1;
+    int len = raw.length();
+    while (i < len) {
+      char ch = raw.charAt(i);
+      if (ch == '\\') {
+        i += 2;
+      } else if (ch == '"') {
+        return i + 1;
+      } else {
+        i++;
+      }
+    }
+    return len;
+  }
+
+  private boolean isValueChar(char ch) {
+    return !Character.isWhitespace(ch)
+        && ch != '{'
+        && ch != '}'
+        && ch != '['
+        && ch != ']'
+        && ch != ':'
+        && ch != ','
+        && ch != '"';
   }
 
   private void diffJsonNodes(
-      String path, JsonNode left, JsonNode right, List<JsonDiffChangeDto> changes) {
+      String path,
+      JsonNode left,
+      JsonNode right,
+      boolean ignoreKeyOrder,
+      List<JsonDiffChangeDto> changes) {
 
     if (left.isObject() && right.isObject()) {
+      if (!ignoreKeyOrder) {
+        List<String> leftSharedKeys = left.propertyNames().stream().filter(right::has).toList();
+        List<String> rightSharedKeys = right.propertyNames().stream().filter(left::has).toList();
+        if (!leftSharedKeys.equals(rightSharedKeys)) {
+          changes.add(
+              new JsonDiffChangeDto(
+                  path,
+                  "CHANGED",
+                  toStringArrayNode(leftSharedKeys),
+                  toStringArrayNode(rightSharedKeys)));
+        }
+      }
+
       Set<String> allKeys = new LinkedHashSet<>(left.propertyNames());
       allKeys.addAll(right.propertyNames());
 
@@ -178,7 +310,7 @@ public class DiffService {
         } else if (!inRight) {
           changes.add(new JsonDiffChangeDto(childPath, "REMOVED", left.get(key), null));
         } else {
-          diffJsonNodes(childPath, left.get(key), right.get(key), changes);
+          diffJsonNodes(childPath, left.get(key), right.get(key), ignoreKeyOrder, changes);
         }
       }
       return;
@@ -193,7 +325,7 @@ public class DiffService {
         } else if (i >= right.size()) {
           changes.add(new JsonDiffChangeDto(childPath, "REMOVED", left.get(i), null));
         } else {
-          diffJsonNodes(childPath, left.get(i), right.get(i), changes);
+          diffJsonNodes(childPath, left.get(i), right.get(i), ignoreKeyOrder, changes);
         }
       }
       return;

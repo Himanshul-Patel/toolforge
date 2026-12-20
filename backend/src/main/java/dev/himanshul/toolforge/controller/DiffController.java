@@ -36,7 +36,12 @@ public class DiffController {
 
   @PostMapping("/json")
   public ResponseEntity<JsonDiffResponse> diffJson(@Valid @RequestBody JsonDiffRequest request) {
-    JsonDiffResponse response = diffService.diffJson(request.left(), request.right());
+    JsonDiffResponse response =
+        diffService.diffJson(
+            request.left(),
+            request.right(),
+            Boolean.TRUE.equals(request.ignoreKeyOrder()),
+            Boolean.TRUE.equals(request.ignoreWhitespace()));
     return ResponseEntity.ok(response);
   }
 }

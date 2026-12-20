@@ -175,16 +175,75 @@ describe('DiffPage Component', () => {
     });
 
     expect(screen.getByText('+1 added')).toBeInTheDocument();
+    // Side-by-Side is the default view
+    expect(screen.getByText(/Original \(Normalized JSON\)/i)).toBeInTheDocument();
+
+    // Switch to Path Changes view
+    await user.click(screen.getByRole('tab', { name: /Path Changes/i }));
     expect(screen.getByText('$.user.address.city')).toBeInTheDocument();
     expect(screen.getByText('$.user.address.pin')).toBeInTheDocument();
-
-    // Switch to Side-by-Side view
-    await user.click(screen.getByRole('tab', { name: /Side-by-Side/i }));
-    expect(screen.getByText(/Original \(Normalized JSON\)/i)).toBeInTheDocument();
 
     // Switch to Unified view
     await user.click(screen.getByRole('tab', { name: /Unified/i }));
     expect(screen.getByText('@@ -3,3 +3,4 @@')).toBeInTheDocument();
+  });
+
+  it('allows disabling Ignore key order and Ignore whitespace in JSON Diff mode', async () => {
+    const user = userEvent.setup();
+    vi.mocked(diffApi.diffJson).mockResolvedValueOnce({
+      identical: true,
+      summary: { added: 0, removed: 0, changed: 0, totalChanges: 0 },
+      changes: [],
+      normalizedLeft: '{"a": 1}',
+      normalizedRight: '{"a": 1}',
+      lineDiff: {
+        identical: true,
+        summary: { added: 0, removed: 0, unchanged: 1, totalChunks: 0 },
+        chunks: [],
+        sideBySide: [
+          {
+            type: 'EQUAL',
+            leftLineNumber: 1,
+            rightLineNumber: 1,
+            leftText: '{"a": 1}',
+            rightText: '{"a": 1}',
+          },
+        ],
+        unified: [],
+      },
+    });
+
+    render(<DiffPage />);
+
+    const keyOrderCheckbox = screen.getByLabelText(/Ignore key order/i);
+    const whitespaceCheckbox = screen.getByLabelText(/Ignore whitespace/i);
+    expect(keyOrderCheckbox).toBeChecked();
+    expect(whitespaceCheckbox).toBeChecked();
+
+    await user.click(keyOrderCheckbox);
+    await user.click(whitespaceCheckbox);
+    expect(keyOrderCheckbox).not.toBeChecked();
+    expect(whitespaceCheckbox).not.toBeChecked();
+
+    fireEvent.change(screen.getByLabelText(/Original input/i), { target: { value: '{"a": 1}' } });
+    fireEvent.change(screen.getByLabelText(/Modified input/i), { target: { value: '{"a": 1}' } });
+
+    await user.click(screen.getByRole('button', { name: /Compare JSON/i }));
+
+    await waitFor(() => {
+      expect(diffApi.diffJson).toHaveBeenCalledWith({
+        left: '{"a": 1}',
+        right: '{"a": 1}',
+        ignoreKeyOrder: false,
+        ignoreWhitespace: false,
+      });
+    });
+
+    // Side-by-Side is shown by default with Raw JSON header
+    expect(screen.getByText(/Original \(Raw JSON\)/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /Path Changes/i }));
+    expect(screen.getByText(/exact match including key order and whitespace/i)).toBeInTheDocument();
   });
 
   it('switches to Text Diff mode with options and renders side-by-side results', async () => {
