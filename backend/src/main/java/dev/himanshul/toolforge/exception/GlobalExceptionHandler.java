@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import tools.jackson.core.JacksonException;
 
 @RestControllerAdvice
@@ -132,16 +133,97 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(errorResponse);
   }
 
+  @ExceptionHandler(EmptyBase64InputException.class)
+  public ResponseEntity<ApiErrorResponse> handleEmptyBase64Input(
+      EmptyBase64InputException ex, HttpServletRequest request) {
+
+    List<ApiErrorDetail> details = List.of(new ApiErrorDetail(ex.getField(), ex.getMessage()));
+
+    ApiErrorResponse errorResponse =
+        ApiErrorResponse.of(
+            HttpStatus.BAD_REQUEST.value(),
+            HttpStatus.BAD_REQUEST.getReasonPhrase(),
+            "EMPTY_INPUT",
+            ex.getMessage(),
+            details,
+            request.getRequestURI());
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+  }
+
+  @ExceptionHandler(InvalidBase64Exception.class)
+  public ResponseEntity<ApiErrorResponse> handleInvalidBase64(
+      InvalidBase64Exception ex, HttpServletRequest request) {
+
+    List<ApiErrorDetail> details = List.of(new ApiErrorDetail(ex.getField(), ex.getMessage()));
+
+    ApiErrorResponse errorResponse =
+        ApiErrorResponse.of(
+            HttpStatus.BAD_REQUEST.value(),
+            HttpStatus.BAD_REQUEST.getReasonPhrase(),
+            "INVALID_BASE64",
+            ex.getMessage(),
+            details,
+            request.getRequestURI());
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+  }
+
+  @ExceptionHandler(UnsupportedFileTypeException.class)
+  public ResponseEntity<ApiErrorResponse> handleUnsupportedFileType(
+      UnsupportedFileTypeException ex, HttpServletRequest request) {
+
+    List<ApiErrorDetail> details = List.of(new ApiErrorDetail(ex.getField(), ex.getMessage()));
+
+    ApiErrorResponse errorResponse =
+        ApiErrorResponse.of(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE.value(),
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE.getReasonPhrase(),
+            "UNSUPPORTED_MEDIA_TYPE",
+            ex.getMessage(),
+            details,
+            request.getRequestURI());
+
+    return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(errorResponse);
+  }
+
+  @ExceptionHandler(MissingServletRequestPartException.class)
+  public ResponseEntity<ApiErrorResponse> handleMissingServletRequestPart(
+      MissingServletRequestPartException ex, HttpServletRequest request) {
+
+    String message = String.format("Required file part '%s' is missing.", ex.getRequestPartName());
+    List<ApiErrorDetail> details = List.of(new ApiErrorDetail(ex.getRequestPartName(), message));
+
+    ApiErrorResponse errorResponse =
+        ApiErrorResponse.of(
+            HttpStatus.BAD_REQUEST.value(),
+            HttpStatus.BAD_REQUEST.getReasonPhrase(),
+            "MISSING_FILE",
+            message,
+            details,
+            request.getRequestURI());
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+  }
+
   @ExceptionHandler(MaxUploadSizeExceededException.class)
   public ResponseEntity<ApiErrorResponse> handleMaxUploadSizeExceeded(
       MaxUploadSizeExceededException ex, HttpServletRequest request) {
+
+    long maxBytes = ex.getMaxUploadSize();
+    String message =
+        maxBytes > 0
+            ? String.format(
+                "Uploaded file exceeds the maximum permitted limit of %.2f MB.",
+                maxBytes / (1024.0 * 1024.0))
+            : "Uploaded file exceeds the maximum permitted size limit.";
 
     ApiErrorResponse errorResponse =
         ApiErrorResponse.of(
             HttpStatus.PAYLOAD_TOO_LARGE.value(),
             HttpStatus.PAYLOAD_TOO_LARGE.getReasonPhrase(),
             "PAYLOAD_TOO_LARGE",
-            "Request payload exceeds the maximum permitted limit of 1.00 MB.",
+            message,
             request.getRequestURI());
 
     return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(errorResponse);
