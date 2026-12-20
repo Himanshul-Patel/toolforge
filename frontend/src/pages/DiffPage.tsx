@@ -76,10 +76,18 @@ const SAMPLE_RIGHT_TEXT = [
 
 export default function DiffPage() {
   const [mode, setMode] = useState<DiffMode>('json');
-  const [resultView, setResultView] = useState<ResultView>('paths');
+  const [resultView, setResultView] = useState<ResultView>('side-by-side');
 
   const [leftInput, setLeftInput] = useState('');
   const [rightInput, setRightInput] = useState('');
+
+  // JSON diff options
+  const [jsonIgnoreKeyOrder, setJsonIgnoreKeyOrder] = useState(true);
+  const [jsonIgnoreWhitespace, setJsonIgnoreWhitespace] = useState(true);
+  const [lastJsonOptions, setLastJsonOptions] = useState({
+    ignoreKeyOrder: true,
+    ignoreWhitespace: true,
+  });
 
   // Text diff options (P3-02)
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
@@ -112,8 +120,6 @@ export default function DiffPage() {
     setInfoNotice(null);
     if (nextMode === 'text' && resultView === 'paths') {
       setResultView('side-by-side');
-    } else if (nextMode === 'json' && resultView !== 'paths') {
-      setResultView('paths');
     }
   };
 
@@ -223,7 +229,16 @@ export default function DiffPage() {
 
       setIsLoading(true);
       try {
-        const response = await diffJson({ left: leftVal, right: rightVal });
+        const response = await diffJson({
+          left: leftVal,
+          right: rightVal,
+          ignoreKeyOrder: jsonIgnoreKeyOrder,
+          ignoreWhitespace: jsonIgnoreWhitespace,
+        });
+        setLastJsonOptions({
+          ignoreKeyOrder: jsonIgnoreKeyOrder,
+          ignoreWhitespace: jsonIgnoreWhitespace,
+        });
         setJsonResult(response);
         setTextResult(null);
       } catch (err: unknown) {
@@ -401,10 +416,25 @@ export default function DiffPage() {
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-900/60">
-                Ignores key order &amp; whitespace
-              </span>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={jsonIgnoreKeyOrder}
+                  onChange={(e) => setJsonIgnoreKeyOrder(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+                />
+                Ignore key order
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={jsonIgnoreWhitespace}
+                  onChange={(e) => setJsonIgnoreWhitespace(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+                />
+                Ignore whitespace
+              </label>
               <button
                 type="button"
                 onClick={handleFormatBothJson}
@@ -838,14 +868,31 @@ export default function DiffPage() {
 
           {/* Active Diff View */}
           {mode === 'json' && resultView === 'paths' && jsonResult ? (
-            <JsonStructuralDiffView changes={jsonResult.changes} identical={jsonResult.identical} />
+            <JsonStructuralDiffView
+              changes={jsonResult.changes}
+              identical={jsonResult.identical}
+              ignoreKeyOrder={lastJsonOptions.ignoreKeyOrder}
+              ignoreWhitespace={lastJsonOptions.ignoreWhitespace}
+            />
           ) : resultView === 'unified' && activeLineDiff ? (
             <DiffUnifiedView lines={activeLineDiff.unified} identical={activeLineDiff.identical} />
           ) : activeLineDiff ? (
             <DiffSideBySideView
               rows={activeLineDiff.sideBySide}
-              leftTitle={mode === 'json' ? 'Original (Normalized JSON)' : 'Original'}
-              rightTitle={mode === 'json' ? 'Modified (Normalized JSON)' : 'Modified'}
+              leftTitle={
+                mode === 'json'
+                  ? lastJsonOptions.ignoreWhitespace
+                    ? 'Original (Normalized JSON)'
+                    : 'Original (Raw JSON)'
+                  : 'Original'
+              }
+              rightTitle={
+                mode === 'json'
+                  ? lastJsonOptions.ignoreWhitespace
+                    ? 'Modified (Normalized JSON)'
+                    : 'Modified (Raw JSON)'
+                  : 'Modified'
+              }
             />
           ) : null}
         </div>

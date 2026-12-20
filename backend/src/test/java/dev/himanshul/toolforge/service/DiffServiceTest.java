@@ -190,6 +190,75 @@ class DiffServiceTest {
   }
 
   @Test
+  void jsonDiffDetectsKeyOrderDifferencesWhenIgnoreKeyOrderIsDisabled() {
+    String left = "{\"b\": 2, \"a\": {\"y\": true, \"x\": 1}}";
+    String right = "{\"a\": {\"x\": 1, \"y\": true}, \"b\": 2}";
+
+    JsonDiffResponse response = diffService.diffJson(left, right, false, true);
+
+    assertFalse(response.identical());
+    assertEquals(2, response.summary().changed());
+    assertHasChange(response.changes(), "$", "CHANGED");
+    assertHasChange(response.changes(), "$.a", "CHANGED");
+    assertFalse(response.lineDiff().identical());
+    assertTrue(
+        response.normalizedLeft().indexOf("\"b\"") < response.normalizedLeft().indexOf("\"a\""));
+    assertTrue(
+        response.normalizedRight().indexOf("\"a\"") < response.normalizedRight().indexOf("\"b\""));
+  }
+
+  @Test
+  void jsonDiffDoesNotFlagKeyOrderWhenSharedKeysStayInOrder() {
+    String left = "{\"a\": 1, \"b\": 2}";
+    String right = "{\"a\": 1, \"b\": 2, \"c\": 3}";
+
+    JsonDiffResponse response = diffService.diffJson(left, right, false, true);
+
+    assertFalse(response.identical());
+    assertEquals(0, response.summary().changed());
+    assertEquals(1, response.summary().added());
+    assertHasChange(response.changes(), "$.c", "ADDED");
+  }
+
+  @Test
+  void jsonDiffDetectsWhitespaceDifferencesWhenIgnoreWhitespaceIsDisabled() {
+    String left = "{\"a\":1,\"b\":2}";
+    String right = "{\n  \"a\": 1,\n  \"b\": 2\n}";
+
+    JsonDiffResponse response = diffService.diffJson(left, right, true, false);
+
+    assertFalse(response.identical());
+    assertEquals(1, response.summary().changed());
+    assertHasChange(response.changes(), "$", "CHANGED");
+    assertFalse(response.lineDiff().identical());
+    assertEquals(left, response.normalizedLeft());
+    assertEquals(right, response.normalizedRight());
+  }
+
+  @Test
+  void jsonDiffIgnoresReorderedKeysWhenOnlyIgnoreWhitespaceIsDisabled() {
+    String left = "{\"a\": 1, \"b\": 2}";
+    String right = "{\"b\": 2, \"a\": 1}";
+
+    JsonDiffResponse response = diffService.diffJson(left, right, true, false);
+
+    assertTrue(response.identical());
+    assertEquals(0, response.summary().totalChanges());
+    assertTrue(response.lineDiff().identical());
+  }
+
+  @Test
+  void jsonDiffStrictModeDetectsKeyOrderAndWhitespaceAndAcceptsExactMatch() {
+    String left = "{\"a\": 1, \"b\": 2}";
+    String rightDiffOrder = "{\"b\": 2, \"a\": 1}";
+    String rightDiffWhitespace = "{\"a\":1,\"b\":2}";
+
+    assertTrue(diffService.diffJson(left, left, false, false).identical());
+    assertFalse(diffService.diffJson(left, rightDiffOrder, false, false).identical());
+    assertFalse(diffService.diffJson(left, rightDiffWhitespace, false, false).identical());
+  }
+
+  @Test
   void jsonDiffThrowsInvalidDiffJsonExceptionWithFieldInfo() {
     InvalidDiffJsonException leftEx =
         assertThrows(InvalidDiffJsonException.class, () -> diffService.diffJson("{\"bad\":", "{}"));
