@@ -53,6 +53,8 @@ export interface TextDiffResponse {
 export interface JsonDiffRequest {
   left: string;
   right: string;
+  ignoreKeyOrder?: boolean;
+  ignoreWhitespace?: boolean;
 }
 
 export interface JsonDiffSummary {

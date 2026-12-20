@@ -105,6 +105,47 @@ class DiffControllerTest {
   }
 
   @Test
+  void shouldRespectIgnoreKeyOrderAndIgnoreWhitespaceFlagsInJsonDiffEndpoint() throws Exception {
+    String keyOrderBody =
+        """
+        {
+          "left": "{\\"a\\": 1, \\"b\\": 2}",
+          "right": "{\\"b\\": 2, \\"a\\": 1}",
+          "ignoreKeyOrder": false,
+          "ignoreWhitespace": true
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/diff/json").contentType(MediaType.APPLICATION_JSON).content(keyOrderBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.identical").value(false))
+        .andExpect(jsonPath("$.summary.changed").value(1))
+        .andExpect(jsonPath("$.changes[0].path").value("$"));
+
+    String whitespaceBody =
+        """
+        {
+          "left": "{\\"a\\":1}",
+          "right": "{\\n  \\"a\\": 1\\n}",
+          "ignoreKeyOrder": true,
+          "ignoreWhitespace": false
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/diff/json")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(whitespaceBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.identical").value(false))
+        .andExpect(jsonPath("$.summary.changed").value(1))
+        .andExpect(jsonPath("$.lineDiff.identical").value(false));
+  }
+
+  @Test
   void shouldReturnBadRequestWhenJsonDiffHasInvalidSyntax() throws Exception {
     String requestBody =
         """

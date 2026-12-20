@@ -68,6 +68,8 @@ describe('Diff API Client', () => {
       json: async () => errorJson,
     } as Response);
 
-    await expect(diffJson({ left: '{}', right: '{"bad":' })).rejects.toThrow(ApiError);
+    await expect(
+      diffJson({ left: '{}', right: '{"bad":', ignoreKeyOrder: false, ignoreWhitespace: false })
+    ).rejects.toThrow(ApiError);
   });
 });
