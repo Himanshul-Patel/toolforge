@@ -1,0 +1,10 @@
+target/
+.git/
+.gitignore
+.classpath
+.project
+.settings/
+.factorypath
+mvnw.cmd
+HELP.md
+*.log
