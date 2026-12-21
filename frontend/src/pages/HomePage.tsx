@@ -34,19 +34,16 @@ export default function HomePage() {
       title: 'JSON Formatter',
       desc: 'Format, minify, and validate JSON payloads with syntax error reporting.',
       path: '/json',
-      badge: 'P1',
     },
     {
       title: 'Base64 & Image',
       desc: 'Encode and decode text and images with magic-byte file validation.',
       path: '/base64',
-      badge: 'P2',
     },
     {
       title: 'Diff Checker',
       desc: 'Compare side-by-side text diffs and structural JSON differences.',
       path: '/diff',
-      badge: 'P3',
     },
   ];
 
@@ -93,16 +90,8 @@ export default function HomePage() {
           <Link
             key={tool.path}
             to={tool.path}
-            className="group block p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm hover:shadow-md hover:border-blue-500 dark:hover:border-blue-500 transition-all"
+            className="block p-6 text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm hover:shadow-md hover:border-blue-500 dark:hover:border-blue-500 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200"
           >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
-                {tool.badge}
-              </span>
-              <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-blue-600 transition-transform">
-                &rarr;
-              </span>
-            </div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">{tool.title}</h2>
             <p className="text-sm text-slate-600 dark:text-slate-400">{tool.desc}</p>
           </Link>
