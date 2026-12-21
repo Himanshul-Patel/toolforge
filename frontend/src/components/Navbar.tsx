@@ -20,9 +20,7 @@ export default function Navbar() {
             to="/"
             className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900 dark:text-white"
           >
-            <span className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-black text-lg shadow-sm">
-              T
-            </span>
+            <img src="/favicon.svg" alt="" aria-hidden="true" className="w-8 h-8 object-contain" />
             ToolForge
           </NavLink>
 
